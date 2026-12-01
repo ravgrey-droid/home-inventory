@@ -1,0 +1,111 @@
+name: Build Windows + Android
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Платформні файли
+        run: |
+          flutter --version
+          flutter create --project-name home_inventory --org ua.ravgrey --platforms=windows .
+
+      - run: flutter pub get
+
+      - name: Аналіз
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - run: flutter test
+
+      - name: Збірка
+        run: |
+          VER=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
+          flutter build windows --release --dart-define=APP_VERSION=$VER --dart-define=APP_BUILD=${{ github.run_number }}
+
+      - name: Архів
+        run: |
+          VER=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
+          ZIP="home-inventory-windows-v${VER}-build${{ github.run_number }}.zip"
+          cd build/windows/x64/runner/Release
+          7z a -tzip "$GITHUB_WORKSPACE/$ZIP" . > /dev/null
+          ls -la "$GITHUB_WORKSPACE/$ZIP"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: home-inventory-windows-*.zip
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Платформні файли
+        run: |
+          flutter --version
+          flutter create --project-name home_inventory --org ua.ravgrey --platforms=android .
+
+      - run: flutter pub get
+
+      - name: Збірка APK
+        run: |
+          VER=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
+          flutter build apk --release --build-number=${{ github.run_number }} --dart-define=APP_VERSION=$VER --dart-define=APP_BUILD=${{ github.run_number }}
+          APK="home-inventory-android-v${VER}-build${{ github.run_number }}.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "$APK"
+          ls -la "$APK"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: home-inventory-android-*.apk
+
+  release:
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Реліз latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
+          ls -la dist
+          gh release delete latest --yes --cleanup-tag || true
+          awk '/^## /{n++} n==1' CHANGELOG.md > notes.md
+          echo "" >> notes.md
+          echo "Коміт: ${{ github.sha }}" >> notes.md
+          gh release create latest dist/* --title "HomeInventory v$VER, збірка ${{ github.run_number }}" --notes-file notes.md

@@ -1,0 +1,25 @@
+name: home_inventory
+description: HomeInventory — домашній облік речей, інструменту й обладнання.
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  path: any
+  path_provider: any
+  sqflite: any
+  sqflite_common_ffi: any
+  uuid: any
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
