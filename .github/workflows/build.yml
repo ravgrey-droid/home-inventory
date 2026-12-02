@@ -74,13 +74,14 @@ jobs:
 
       - run: flutter pub get
 
-      - name: Збірка APK
+      - name: Збірка APK (окремо під кожен процесор)
         run: |
           VER=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
-          flutter build apk --release --build-number=${{ github.run_number }} --dart-define=APP_VERSION=$VER --dart-define=APP_BUILD=${{ github.run_number }}
-          APK="home-inventory-android-v${VER}-build${{ github.run_number }}.apk"
-          cp build/app/outputs/flutter-apk/app-release.apk "$APK"
-          ls -la "$APK"
+          flutter build apk --release --split-per-abi --build-number=${{ github.run_number }} --dart-define=APP_VERSION=$VER --dart-define=APP_BUILD=${{ github.run_number }}
+          for ABI in arm64-v8a armeabi-v7a x86_64; do
+            cp "build/app/outputs/flutter-apk/app-$ABI-release.apk" "home-inventory-android-$ABI-v${VER}-build${{ github.run_number }}.apk"
+          done
+          ls -la home-inventory-android-*.apk
 
       - uses: actions/upload-artifact@v4
         with:

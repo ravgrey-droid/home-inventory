@@ -48,7 +48,7 @@ class _HomeState extends State<Home> {
       body: ListenableBuilder(
         listenable: s,
         builder: (context, _) => IndexedStack(index: tab, children: [
-          ItemsPage(key: itemsKey, store: s),
+          ItemsPage(key: itemsKey, store: s, onImport: () => _import(context)),
           LocationsPage(store: s, onShow: showLocation),
         ]),
       ),

@@ -7,8 +7,9 @@ import 'item_edit_page.dart';
 const _noLoc = '-';
 
 class ItemsPage extends StatefulWidget {
-  const ItemsPage({super.key, required this.store});
+  const ItemsPage({super.key, required this.store, required this.onImport});
   final Store store;
+  final VoidCallback onImport;
 
   @override
   State<ItemsPage> createState() => ItemsPageState();
@@ -147,12 +148,22 @@ class ItemsPageState extends State<ItemsPage> {
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.all(24),
-                    child: Text(
-                      s.items.isEmpty
-                          ? 'Ще порожньо. Додайте річ або імпортуйте дані з артефакту (меню ⋮).'
-                          : 'Нічого не знайдено.',
-                      textAlign: TextAlign.center,
-                    ),
+                    child: s.items.isEmpty
+                        ? Column(mainAxisSize: MainAxisSize.min, children: [
+                            const Text(
+                              'База на цьому пристрої ще порожня.\n'
+                              'В артефакті «Домашній інвентар» натисніть «Копіювати все як JSON», '
+                              'потім — кнопку нижче.',
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 16),
+                            FilledButton.icon(
+                              onPressed: widget.onImport,
+                              icon: const Icon(Icons.download),
+                              label: const Text('Імпортувати з артефакту'),
+                            ),
+                          ])
+                        : const Text('Нічого не знайдено.', textAlign: TextAlign.center),
                   ),
                 )
               : ListView(padding: const EdgeInsets.only(bottom: 88), children: children),
