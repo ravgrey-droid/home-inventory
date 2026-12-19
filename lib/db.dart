@@ -23,6 +23,10 @@ class Store extends ChangeNotifier {
   List<Item> items = [];
   List<Loan> loans = [];
   Map<String, Loc> locById = {};
+  Map<String, Item> itemById = {};
+
+  /// Не повернені позичання за річчю.
+  Map<String, List<Loan>> openByItem = {};
 
   static Future<Store> open() async {
     if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
@@ -59,6 +63,11 @@ class Store extends ChangeNotifier {
     items = (await db.query('items')).map(Item.fromMap).toList();
     loans = (await db.query('loans')).map(Loan.fromMap).toList();
     locById = {for (final l in locs) l.id: l};
+    itemById = {for (final i in items) i.id: i};
+    openByItem = {};
+    for (final l in loans.where((l) => l.open)) {
+      (openByItem[l.item] ??= []).add(l);
+    }
     notifyListeners();
   }
 
@@ -77,8 +86,53 @@ class Store extends ChangeNotifier {
   }
 
   Future<void> deleteItem(String id) async {
+    await db.delete('loans', where: 'item = ?', whereArgs: [id]);
     await db.delete('items', where: 'id = ?', whereArgs: [id]);
     await reload();
+  }
+
+  // ---- Позичання ----
+
+  /// Скільки речі зараз у людей (без позичання [except] — для редагування).
+  double loanedQty(String itemId, {String? except}) =>
+      (openByItem[itemId] ?? const <Loan>[]).where((l) => l.id != except).fold(0.0, (a, l) => a + l.qty);
+
+  List<Loan> loansOf(String itemId) => loans.where((l) => l.item == itemId).toList();
+
+  int overdueCount(String today) => loans.where((l) => l.overdue(today)).length;
+
+  /// Імена, кому вже позичали — для підказок.
+  List<String> get persons {
+    final p = loans.map((l) => l.person.trim()).where((x) => x.isNotEmpty).toSet().toList();
+    p.sort();
+    return p;
+  }
+
+  Future<void> saveLoan(Loan l) async {
+    await db.insert('loans', l.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+    await _syncStatus(l.item);
+    await reload();
+  }
+
+  Future<void> deleteLoan(Loan l) async {
+    await db.delete('loans', where: 'id = ?', whereArgs: [l.id]);
+    await _syncStatus(l.item);
+    await reload();
+  }
+
+  /// Статус речі за її не поверненими позичаннями.
+  Future<void> _syncStatus(String itemId) async {
+    final rows = await db.query('items', where: 'id = ?', whereArgs: [itemId]);
+    if (rows.isEmpty) return;
+    final item = Item.fromMap(rows.first);
+    final open = await db.query('loans',
+        where: "item = ? AND (returned IS NULL OR returned = '')", whereArgs: [itemId]);
+    final loaned = open.fold<double>(0, (a, m) => a + Loan.fromMap(m).qty);
+    final st = statusAfterLoans(item.status, item.qty, loaned);
+    if (st != item.status) {
+      await db.update('items', {'status': st, 'updated': DateTime.now().toUtc().toIso8601String()},
+          where: 'id = ?', whereArgs: [itemId]);
+    }
   }
 
   Future<void> saveLoc(Loc l) async {

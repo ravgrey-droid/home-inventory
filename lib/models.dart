@@ -97,7 +97,7 @@ class Item {
   String get haystack =>
       [name, category, brand, model, serial, spot, specs, notes].join(' ').toLowerCase();
 
-  String get qtyText => '${qty == qty.roundToDouble() ? qty.toInt() : qty} $unit';
+  String get qtyText => '${fmtQty(qty)} $unit';
 }
 
 class Loan {
@@ -116,6 +116,15 @@ class Loan {
   double qty;
 
   bool get open => returned.isEmpty;
+
+  /// Прострочено: ще не повернули, а дата «до» вже минула.
+  bool overdue(String today) => open && due.isNotEmpty && due.compareTo(today) < 0;
+
+  int daysOverdue(String today) {
+    final d = parseYmd(due), t = parseYmd(today);
+    if (d == null || t == null) return 0;
+    return t.difference(d).inDays;
+  }
 
   factory Loan.fromMap(Map<String, Object?> m) => Loan(
         id: _s(m['id']),
@@ -138,6 +147,44 @@ class Loan {
         'returned': returned,
         'notes': notes,
       };
+}
+
+// ---- Дати: у базі РРРР-ММ-ДД, на екрані ДД.ММ.РРРР ----
+
+String _two(int n) => n.toString().padLeft(2, '0');
+String ymd(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${_two(d.month)}-${_two(d.day)}';
+String todayYmd() => ymd(DateTime.now());
+
+DateTime? parseYmd(String s) {
+  final t = s.trim();
+  if (t.length < 10) return null;
+  return DateTime.tryParse(t.substring(0, 10));
+}
+
+String dmy(String s) {
+  final d = parseYmd(s);
+  return d == null ? s : '${_two(d.day)}.${_two(d.month)}.${d.year}';
+}
+
+String fmtQty(double q) => q == q.roundToDouble() ? q.toInt().toString() : q.toString();
+
+/// Статус речі після зміни позичань: «позичено», коли видано всю кількість;
+/// назад «в наявності», коли повернули хоч частину. Інші статуси не чіпаємо.
+String statusAfterLoans(String status, double itemQty, double loaned) {
+  if (status == defaultStatus && loaned > 0 && loaned >= itemQty) return 'позичено';
+  if (status == 'позичено' && (loaned == 0 || loaned < itemQty)) return defaultStatus;
+  return status;
+}
+
+/// Порядок позичань: спершу не повернені (прострочені, далі за датою «до»,
+/// без терміну — в кінці), потім повернені — найсвіжіші зверху.
+int compareLoans(Loan a, Loan b, String today) {
+  if (a.open != b.open) return a.open ? -1 : 1;
+  if (!a.open) return b.returned.compareTo(a.returned);
+  final ao = a.overdue(today), bo = b.overdue(today);
+  if (ao != bo) return ao ? -1 : 1;
+  final c = (a.due.isEmpty ? '9999' : a.due).compareTo(b.due.isEmpty ? '9999' : b.due);
+  return c != 0 ? c : a.given.compareTo(b.given);
 }
 
 /// Повний шлях локації: «Квартира › Коридор, шафа». Захищено від циклів.

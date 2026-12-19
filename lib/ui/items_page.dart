@@ -37,7 +37,8 @@ class ItemsPageState extends State<ItemsPage> {
       if (inLoc != null && !inLoc.contains(i.location)) return false;
       if (status != null && i.status != status) return false;
       if (words.isNotEmpty) {
-        final h = '${i.haystack} ${s.pathOf(i.location).toLowerCase()}';
+        final who = (s.openByItem[i.id] ?? const <Loan>[]).map((l) => l.person).join(' ');
+        final h = '${i.haystack} ${s.pathOf(i.location)} $who'.toLowerCase();
         if (!words.every(h.contains)) return false;
       }
       return true;
@@ -62,6 +63,7 @@ class ItemsPageState extends State<ItemsPage> {
     if (loc != null && loc != _noLoc && !locIds.contains(loc)) loc = null;
     final sortedLocs = [...s.locs]..sort((a, b) => s.pathOf(a.id).compareTo(s.pathOf(b.id)));
 
+    final today = todayYmd();
     final children = <Widget>[];
     String? cur;
     for (final i in rows) {
@@ -78,13 +80,30 @@ class ItemsPageState extends State<ItemsPage> {
         i.location == null ? 'локація не вказана' : s.pathOf(i.location),
         if (i.spot.isNotEmpty) i.spot,
       ].where((x) => x.isNotEmpty).join(' · ');
+      final open = s.openByItem[i.id] ?? const <Loan>[];
+      final loaned = open.fold<double>(0, (a, l) => a + l.qty);
+      final isLate = open.any((l) => l.overdue(today));
+      final who = open.map((l) => l.person).toSet().join(', ');
       children.add(ListTile(
         title: Text(i.name),
         subtitle: Text(sub, maxLines: 2, overflow: TextOverflow.ellipsis),
         trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
           Text(i.qtyText),
-          if (i.status != defaultStatus)
+          if (i.status != defaultStatus && !(i.status == 'позичено' && open.isNotEmpty))
             Text(i.status, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.tertiary)),
+          if (open.isNotEmpty)
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 160),
+              child: Text(
+                loaned >= i.qty ? 'позичено: $who' : 'позичено ${fmtQty(loaned)}: $who',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: isLate ? Theme.of(context).colorScheme.error : Theme.of(context).colorScheme.tertiary,
+                ),
+              ),
+            ),
         ]),
         onTap: () => _open(i),
       ));

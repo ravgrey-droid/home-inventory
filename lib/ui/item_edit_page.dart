@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../db.dart';
 import '../models.dart';
+import 'loan_edit_page.dart';
 
 class ItemEditPage extends StatefulWidget {
   const ItemEditPage({super.key, required this.store, this.item, this.defaultLoc});
@@ -83,7 +84,9 @@ class _ItemEditPageState extends State<ItemEditPage> {
       context: context,
       builder: (d) => AlertDialog(
         title: const Text('Видалити річ?'),
-        content: Text(widget.item!.name),
+        content: Text(widget.store.loansOf(widget.item!.id).isEmpty
+            ? widget.item!.name
+            : '${widget.item!.name}\n\nРазом з річчю буде видалено й історію її позичань.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Скасувати')),
           FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Видалити')),
@@ -93,6 +96,67 @@ class _ItemEditPageState extends State<ItemEditPage> {
     if (ok != true) return;
     await widget.store.deleteItem(widget.item!.id);
     if (mounted) Navigator.pop(context);
+  }
+
+  /// Позичити / відкрити позичання; потім підтягнути статус, який міг змінитися.
+  Future<void> _lend(Item item, [Loan? loan]) async {
+    await Navigator.push(
+        context, MaterialPageRoute(builder: (_) => LoanEditPage(store: widget.store, item: item, loan: loan)));
+    final fresh = widget.store.itemById[item.id];
+    if (fresh != null && mounted) setState(() => status = fresh.status);
+  }
+
+  Widget _loans(BuildContext context) {
+    final s = widget.store;
+    final item = s.itemById[widget.item!.id] ?? widget.item!;
+    final today = todayYmd();
+    final list = s.loansOf(item.id)..sort((a, b) => compareLoans(a, b, today));
+    final loaned = s.loanedQty(item.id);
+    final cs = Theme.of(context).colorScheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 8, 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(
+              child: Text(loaned > 0 ? 'Позичено ${fmtQty(loaned)} з ${item.qtyText}' : 'Позичання',
+                  style: Theme.of(context).textTheme.titleSmall),
+            ),
+            TextButton.icon(
+              onPressed: loaned < item.qty && item.status != 'списано' ? () => _lend(item) : null,
+              icon: const Icon(Icons.outbox_outlined),
+              label: const Text('Позичити'),
+            ),
+          ]),
+          if (list.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text('Ще нікому не позичали.', style: Theme.of(context).textTheme.bodySmall),
+            ),
+          for (final l in list)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              leading: Icon(
+                l.overdue(today)
+                    ? Icons.warning_amber_rounded
+                    : (l.open ? Icons.outbox_outlined : Icons.check_circle_outline),
+                color: l.overdue(today) ? cs.error : null,
+              ),
+              title: Text('${l.person} · ${fmtQty(l.qty)} ${item.unit}'),
+              subtitle: Text(
+                [
+                  'видано ${dmy(l.given)}',
+                  if (l.due.isNotEmpty) 'до ${dmy(l.due)}',
+                  if (!l.open) 'повернули ${dmy(l.returned)}',
+                ].join(' · '),
+                style: l.overdue(today) ? TextStyle(color: cs.error) : null,
+              ),
+              onTap: () => _lend(item, l),
+            ),
+        ]),
+      ),
+    );
   }
 
   Widget _field(String key, String label, {int lines = 1, TextInputType? kb, String? Function(String?)? v}) =>
@@ -172,6 +236,10 @@ class _ItemEditPageState extends State<ItemEditPage> {
             onChanged: (v) => setState(() => status = v ?? defaultStatus),
             items: [for (final st in statuses) DropdownMenuItem(value: st, child: Text(st))],
           ),
+          if (widget.item != null) ...[
+            gap,
+            ListenableBuilder(listenable: s, builder: (context, _) => _loans(context)),
+          ],
           gap,
           Row(children: [
             Expanded(child: _field('bought', 'Дата купівлі (РРРР-ММ-ДД)')),

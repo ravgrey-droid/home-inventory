@@ -7,6 +7,7 @@ import '../build_info.dart';
 import '../db.dart';
 import '../models.dart';
 import 'items_page.dart';
+import 'loans_page.dart';
 import 'locations_page.dart';
 
 class Home extends StatefulWidget {
@@ -50,15 +51,30 @@ class _HomeState extends State<Home> {
         builder: (context, _) => IndexedStack(index: tab, children: [
           ItemsPage(key: itemsKey, store: s, onImport: () => _import(context)),
           LocationsPage(store: s, onShow: showLocation),
+          LoansPage(store: s),
         ]),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: tab,
-        onDestinationSelected: (i) => setState(() => tab = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.inventory_2_outlined), label: 'Речі'),
-          NavigationDestination(icon: Icon(Icons.place_outlined), label: 'Локації'),
-        ],
+      bottomNavigationBar: ListenableBuilder(
+        listenable: s,
+        builder: (context, _) {
+          final overdue = s.overdueCount(todayYmd());
+          return NavigationBar(
+            selectedIndex: tab,
+            onDestinationSelected: (i) => setState(() => tab = i),
+            destinations: [
+              const NavigationDestination(icon: Icon(Icons.inventory_2_outlined), label: 'Речі'),
+              const NavigationDestination(icon: Icon(Icons.place_outlined), label: 'Локації'),
+              NavigationDestination(
+                icon: Badge(
+                  isLabelVisible: overdue > 0,
+                  label: Text('$overdue'),
+                  child: const Icon(Icons.outbox_outlined),
+                ),
+                label: 'Позичання',
+              ),
+            ],
+          );
+        },
       ),
     );
   }
