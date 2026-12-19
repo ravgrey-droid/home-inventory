@@ -1,15 +1,23 @@
-name: Build Windows + Android
+name: Build Android (+ Windows on request)
 
+# Push у main → лише Android APK.
+# Windows — тільки вручну: gh workflow run build.yml --ref main -f windows=true
 on:
   push:
     branches: [main]
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      windows:
+        description: 'Зібрати також Windows'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 jobs:
   windows:
+    if: github.event_name == 'workflow_dispatch' && inputs.windows
     runs-on: windows-latest
     defaults:
       run:
@@ -74,6 +82,11 @@ jobs:
 
       - run: flutter pub get
 
+      - name: Аналіз
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - run: flutter test
+
       - name: Збірка APK (окремо під кожен процесор)
         run: |
           VER=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
@@ -90,6 +103,7 @@ jobs:
 
   release:
     needs: [windows, android]
+    if: ${{ !cancelled() && needs.android.result == 'success' && needs.windows.result != 'failure' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
