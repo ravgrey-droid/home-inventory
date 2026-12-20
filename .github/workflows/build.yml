@@ -80,6 +80,12 @@ jobs:
           flutter --version
           flutter create --project-name home_inventory --org ua.ravgrey --platforms=android .
 
+      - name: Підпис постійним ключем
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: python3 tool/android_signing.py
+
       - run: flutter pub get
 
       - name: Аналіз
@@ -88,6 +94,8 @@ jobs:
       - run: flutter test
 
       - name: Збірка APK (окремо під кожен процесор)
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           VER=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
           flutter build apk --release --split-per-abi --build-number=${{ github.run_number }} --dart-define=APP_VERSION=$VER --dart-define=APP_BUILD=${{ github.run_number }}
